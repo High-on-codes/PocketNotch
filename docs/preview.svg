@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 940 250" width="940" height="250" overflow="hidden" font-family="Roboto, Helvetica, Arial, sans-serif">
+  <!-- Illustration (not a screenshot) of four PocketNotch states on a phone's top edge. -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d2440"/><stop offset="1" stop-color="#3a2050"/></linearGradient>
+    <filter id="glow" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="7"/></filter>
+    <linearGradient id="art" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b0b5e"/><stop offset="0.62" stop-color="#ff2e88"/><stop offset="0.62" stop-color="#14052e"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe05a"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient>
+    <linearGradient id="chat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3de0ff"/><stop offset="1" stop-color="#2b7bff"/></linearGradient>
+    <clipPath id="c1"><rect x="20" y="20" width="210" height="230" rx="30"/></clipPath>
+    <clipPath id="c2"><rect x="255" y="20" width="210" height="230" rx="30"/></clipPath>
+    <clipPath id="c3"><rect x="490" y="20" width="210" height="230" rx="30"/></clipPath>
+    <clipPath id="c4"><rect x="725" y="20" width="215" height="230" rx="30"/></clipPath>
+    <linearGradient id="fadeout" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1117" stop-opacity="0"/><stop offset="1" stop-color="#0d1117" stop-opacity="1"/></linearGradient>
+  </defs>
+
+  <!-- 1 music -->
+  <g clip-path="url(#c1)">
+    <rect x="20" y="20" width="210" height="230" fill="url(#wall)"/>
+    <path d="M70 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h72 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#ff4d79" opacity="0.6" filter="url(#glow)"/>
+    <path d="M70 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h72 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#000"/>
+    <text x="88" y="38" fill="#ff7fa0" font-size="13">♪</text>
+    <g stroke="#ffc6d6" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M112 34 q3.5 -5 7 0"/><path d="M130 34 q3.5 -5 7 0"/></g>
+    <g fill="#ff7fa0"><rect x="150" y="26" width="2.6" height="11" rx="1.3"/><rect x="155" y="29" width="2.6" height="6" rx="1.3"/><rect x="160" y="25" width="2.6" height="13" rx="1.3"/><rect x="165" y="28" width="2.6" height="7" rx="1.3"/></g>
+    <text x="96" y="68" fill="#ffa3bd" font-size="13">♪</text><text x="150" y="80" fill="#ffa3bd" font-size="15">♫</text>
+  </g>
+  <rect x="20" y="20" width="210" height="230" rx="30" fill="none" stroke="#555a70" stroke-width="3"/>
+
+  <!-- 2 notification -->
+  <g clip-path="url(#c2)">
+    <rect x="255" y="20" width="210" height="230" fill="url(#wall)"/>
+    <path d="M312 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h58 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#2b9bff" opacity="0.6" filter="url(#glow)"/>
+    <path d="M312 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h58 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#000"/>
+    <rect x="342" y="26" width="6.5" height="11" rx="3.2" fill="#d7f3ff"/><rect x="358" y="26" width="6.5" height="11" rx="3.2" fill="#d7f3ff"/>
+    <rect x="376" y="23" width="18" height="18" rx="5" fill="url(#chat)"/>
+    <rect x="380" y="27.5" width="10" height="7" rx="3" fill="#fff"/>
+  </g>
+  <rect x="255" y="20" width="210" height="230" rx="30" fill="none" stroke="#555a70" stroke-width="3"/>
+
+  <!-- 3 call -->
+  <g clip-path="url(#c3)">
+    <rect x="490" y="20" width="210" height="230" fill="url(#wall)"/>
+    <path d="M520 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h112 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#34d359" opacity="0.45" filter="url(#glow)"/>
+    <path d="M520 20 q6 0 6 6 v4 a13 13 0 0 0 13 13 h112 a13 13 0 0 0 13 -13 v-4 q0 -6 6 -6z" fill="#000"/>
+    <circle cx="548" cy="31" r="9" fill="#34d359" opacity="0.3"/>
+    <path transform="translate(541 24) scale(0.58)" fill="#34d359" d="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z"/>
+    <rect x="576" y="31" width="6" height="6" rx="3" fill="#c8f5d3"/><rect x="592" y="31" width="6" height="6" rx="3" fill="#c8f5d3"/>
+    <text x="654" y="36" fill="#34d359" font-size="12" font-weight="700" text-anchor="end">3:42</text>
+  </g>
+  <rect x="490" y="20" width="210" height="230" rx="30" fill="none" stroke="#555a70" stroke-width="3"/>
+
+  <!-- 4 player -->
+  <g clip-path="url(#c4)">
+    <rect x="725" y="20" width="215" height="230" fill="url(#wall)"/>
+    <path d="M729 20 q5 0 5 5 v120 a24 24 0 0 0 24 24 h149 a24 24 0 0 0 24 -24 v-120 q0 -5 5 -5z" fill="#ff4d79" opacity="0.5" filter="url(#glow)"/>
+    <path d="M729 20 q5 0 5 5 v120 a24 24 0 0 0 24 24 h149 a24 24 0 0 0 24 -24 v-120 q0 -5 5 -5z" fill="#000"/>
+    <rect x="745" y="34" width="50" height="50" rx="11" fill="url(#art)"/>
+    <circle cx="770" cy="64" r="15" fill="url(#sun)"/><rect x="745" y="65" width="50" height="19" fill="#14052e"/>
+    <text x="804" y="48" fill="#fff" font-size="10.5" font-weight="700">Neon Afterglow</text>
+    <text x="804" y="63" fill="#c9cbd3" font-size="9.5">Demo Mix</text>
+    <rect x="804" y="70" width="58" height="13" rx="6.5" fill="#ff9fbb" opacity="0.22"/><text x="810" y="80" fill="#ffb8cc" font-size="8" font-weight="700">♪ 124 BPM</text>
+    <g stroke="#ffc6d6" stroke-width="2" stroke-linecap="round" fill="none"><path d="M893 41 q3 -5 6 0"/><path d="M906 41 q3 -5 6 0"/></g>
+    <rect x="745" y="100" width="170" height="3" rx="1.5" fill="#fff" opacity="0.16"/><rect x="745" y="100" width="68" height="3" rx="1.5" fill="#ff7fa0"/>
+    <g fill="#fff"><path d="M800 129 l-6 5 6 5z M806 129 l-6 5 6 5z"/></g>
+    <circle cx="830" cy="134" r="14" fill="#fff"/><rect x="825.5" y="128" width="3.4" height="12" rx="1.2" fill="#000"/><rect x="831.2" y="128" width="3.4" height="12" rx="1.2" fill="#000"/>
+    <g fill="#fff"><path d="M854 129 l6 5 -6 5z M860 129 l6 5 -6 5z"/></g>
+  </g>
+  <rect x="725" y="20" width="215" height="230" rx="30" fill="none" stroke="#555a70" stroke-width="3"/>
+  <rect x="10" y="170" width="940" height="56" fill="url(#fadeout)"/>
+  <rect x="10" y="225" width="940" height="40" fill="#0d1117"/>
+  <text x="125" y="248" fill="#cfd3e6" font-size="15" text-anchor="middle">Music: vibing on the beat</text>
+  <text x="360" y="248" fill="#cfd3e6" font-size="15" text-anchor="middle">Notification: a curious glance</text>
+  <text x="595" y="248" fill="#cfd3e6" font-size="15" text-anchor="middle">Call: green wing and timer</text>
+  <text x="832" y="248" fill="#cfd3e6" font-size="15" text-anchor="middle">Tap: the player</text>
+</svg>
