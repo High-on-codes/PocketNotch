@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.media.session.MediaController
 import android.os.SystemClock
+import io.github.highoncodes.pocketnotch.prefs.ReactionMood
 
 /** What's playing, as far as the notch cares. */
 class NowPlaying(
@@ -33,13 +34,14 @@ class NowPlaying(
     val progress get() = if (durationMs > 0) position.toFloat() / durationMs else 0f
 }
 
-/** A notification worth a glance. */
+/** A notification worth a glance, with the per-app reaction already resolved. */
 class NotifEvent(
     val packageName: String,
     val appName: String,
     val icon: Bitmap?,
     val tint: Int,
     val title: String,
+    val mood: ReactionMood = ReactionMood.CURIOUS,
 )
 
 /** A phone call (from the dialer's ongoing call notification). */
@@ -52,59 +54,92 @@ class CallInfo(
     val caller: String,
 )
 
+/** Turn-by-turn navigation (from Google Maps' / Waze's ongoing notification). */
+class NavInfo(
+    val key: String,
+    val primary: String,     // usually the distance, e.g. "250 m"
+    val secondary: String,   // usually the instruction / street
+    val arrow: Bitmap?,
+    val contentIntent: PendingIntent?,
+)
+
+/** One-shot reactions the companion app's Demo tab (and demo mode) can fire. */
+enum class Trigger { CHARGING, SHAKE, DROP, SLEEP, YAWN, RECORDING }
+
 /**
- * The tiny in-process message board between the pieces: the notification listener, the
- * media monitor and demo mode publish here; the notch overlay reads and listens.
- * Everything happens on the main thread.
+ * The tiny in-process message board between the pieces: the notification listener, the media
+ * monitor, the system monitors and demo mode publish here; the notch overlay (and the app's live
+ * preview) read and listen. Everything happens on the main thread.
  */
 object NotchHub {
     interface Listener {
         fun onTrackChanged(np: NowPlaying) {}
         fun onNotification(e: NotifEvent) {}
         fun onCallChanged(call: CallInfo?) {}
+        fun onTrigger(t: Trigger) {}
     }
 
     private val listeners = LinkedHashSet<Listener>()
     fun addListener(l: Listener) = listeners.add(l)
     fun removeListener(l: Listener) = listeners.remove(l)
+    private fun each(f: (Listener) -> Unit) = listeners.toList().forEach(f)
 
-    /** Real media session (from MediaMonitor). */
-    var realPlaying: NowPlaying? = null
-        private set
-
-    /** Demo overrides. */
+    // ---- Media ----
+    var realPlaying: NowPlaying? = null; private set
     var demoPlaying: NowPlaying? = null
-    var demoCall: CallInfo? = null
-
     val nowPlaying: NowPlaying? get() = demoPlaying ?: realPlaying
-
-    var realCall: CallInfo? = null
-        private set
-    val call: CallInfo? get() = demoCall ?: realCall
-
-    /** The notification listener is bound (notification access granted and connected). */
-    var listenerConnected = false
-    var onListenerConnected: (() -> Unit)? = null
 
     fun publishNowPlaying(np: NowPlaying?, newTrack: Boolean) {
         realPlaying = np
-        if (newTrack && np != null && demoPlaying == null) listeners.toList().forEach { it.onTrackChanged(np) }
+        if (newTrack && np != null && demoPlaying == null) each { it.onTrackChanged(np) }
     }
 
     fun publishDemoTrack(np: NowPlaying) {
         demoPlaying = np
-        listeners.toList().forEach { it.onTrackChanged(np) }
+        each { it.onTrackChanged(np) }
     }
 
-    fun publishNotification(e: NotifEvent) = listeners.toList().forEach { it.onNotification(e) }
+    // ---- Notifications ----
+    fun publishNotification(e: NotifEvent) = each { it.onNotification(e) }
+
+    // ---- Calls ----
+    var realCall: CallInfo? = null; private set
+    var demoCall: CallInfo? = null; private set
+    val call: CallInfo? get() = demoCall ?: realCall
 
     fun publishCall(c: CallInfo?) {
         realCall = c
-        listeners.toList().forEach { it.onCallChanged(call) }
+        each { it.onCallChanged(call) }
     }
 
     fun publishDemoCall(c: CallInfo?) {
         demoCall = c
-        listeners.toList().forEach { it.onCallChanged(call) }
+        each { it.onCallChanged(call) }
     }
+
+    // ---- Navigation ----
+    var realNav: NavInfo? = null
+    var demoNav: NavInfo? = null
+    val nav: NavInfo? get() = demoNav ?: realNav
+
+    // ---- Recording indicators ----
+    var cameraInUse = false
+    var micInUse = false
+    var screenRecorded = false
+    var demoRecordingUntil = 0L
+    val demoRecording get() = SystemClock.elapsedRealtime() < demoRecordingUntil
+
+    // ---- Battery ----
+    var batteryLevel = -1          // 0..100, -1 unknown
+    var charging = false
+
+    // ---- Triggers ----
+    fun trigger(t: Trigger) {
+        if (t == Trigger.RECORDING) demoRecordingUntil = SystemClock.elapsedRealtime() + 5000
+        each { it.onTrigger(t) }
+    }
+
+    /** The notification listener is bound (notification access granted and connected). */
+    var listenerConnected = false
+    var onListenerConnected: (() -> Unit)? = null
 }

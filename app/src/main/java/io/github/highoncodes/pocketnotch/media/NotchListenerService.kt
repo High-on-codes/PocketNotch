@@ -7,13 +7,15 @@ import android.service.notification.StatusBarNotification
 import io.github.highoncodes.pocketnotch.CallInfo
 import io.github.highoncodes.pocketnotch.NotchHub
 import io.github.highoncodes.pocketnotch.NotifEvent
-import io.github.highoncodes.pocketnotch.Settings
+import io.github.highoncodes.pocketnotch.NavInfo
+import io.github.highoncodes.pocketnotch.prefs.ReactionMood
+import io.github.highoncodes.pocketnotch.prefs.SettingsStore
 import io.github.highoncodes.pocketnotch.engine.ArtColor
 
 /**
- * Notification access gives us three things: other apps' media sessions (see MediaMonitor),
- * new notifications for the eyes to glance at, and the dialer's ongoing-call notification for
- * the call wing. Nothing is stored or sent anywhere; only the app icon, app name and title of
+ * Notification access gives us: other apps' media sessions (see MediaMonitor), new
+ * notifications for the eyes to glance at, the dialer's ongoing-call notification for the call
+ * wing, and Google Maps' / Waze's navigation notification for the turn-by-turn wing. Nothing is stored or sent anywhere; only the app icon, app name and title of
  * a new notification are used, for a few seconds, to draw the glance.
  */
 class NotchListenerService : NotificationListenerService() {
@@ -24,7 +26,10 @@ class NotchListenerService : NotificationListenerService() {
         NotchHub.onListenerConnected?.invoke()
         // A call may already be in progress.
         try {
-            activeNotifications?.forEach { if (isCall(it)) publishCall(it) }
+            activeNotifications?.forEach {
+                if (isCall(it)) publishCall(it)
+                if (isNav(it)) publishNav(it)
+            }
         } catch (_: Throwable) {
         }
     }
@@ -38,18 +43,25 @@ class NotchListenerService : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         try {
             if (isCall(sbn)) {
-                if (Settings(this).calls) publishCall(sbn)
+                publishCall(sbn)
+                return
+            }
+            if (isNav(sbn)) {
+                publishNav(sbn)
                 return
             }
             if (!worthAGlance(sbn)) return
-            if (!Settings(this).notifications) return
+            val prefs = SettingsStore.prefs
+            if (!prefs.notifications) return
             val pm = packageManager
             val info = pm.getApplicationInfo(sbn.packageName, 0)
             val appName = pm.getApplicationLabel(info).toString()
             val icon = ArtColor.toBitmap(pm.getApplicationIcon(info), 96)
-            val tint = ArtColor.glowColor(icon) ?: ArtColor.DEFAULT_TINT
+            // Per-app reaction (editable in the app); otherwise curious, tinted from the icon.
+            val reaction = prefs.reactions[sbn.packageName]
+            val tint = reaction?.tint ?: ArtColor.glowColor(icon) ?: ArtColor.DEFAULT_TINT
             val title = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-            NotchHub.publishNotification(NotifEvent(sbn.packageName, appName, icon, tint, title))
+            NotchHub.publishNotification(NotifEvent(sbn.packageName, appName, icon, tint, title, reaction?.mood ?: ReactionMood.CURIOUS))
         } catch (_: Throwable) {
             // Never let a weird notification take the notch down.
         }
@@ -57,8 +69,34 @@ class NotchListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
-        val cur = NotchHub.realCall ?: return
-        if (sbn.key == cur.key) NotchHub.publishCall(null)
+        if (NotchHub.realCall?.key == sbn.key) NotchHub.publishCall(null)
+        if (NotchHub.realNav?.key == sbn.key) NotchHub.realNav = null
+    }
+
+    private val navApps = setOf("com.google.android.apps.maps", "com.waze", "com.google.android.apps.mapslite", "com.here.app.maps")
+
+    /** Turn-by-turn: Maps / Waze post an ongoing notification (category "navigation" on newer Android). */
+    private fun isNav(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        val ongoing = sbn.isOngoing || n.flags and Notification.FLAG_ONGOING_EVENT != 0
+        if (!ongoing) return false
+        if (Build.VERSION.SDK_INT >= 31 && n.category == Notification.CATEGORY_NAVIGATION) return true
+        return sbn.packageName in navApps && n.category != Notification.CATEGORY_TRANSPORT &&
+            n.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) != true
+    }
+
+    /** Best effort: Maps puts the distance in the title, the instruction in the text and the turn arrow as the large icon. */
+    private fun publishNav(sbn: StatusBarNotification) {
+        val n = sbn.notification
+        val title = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = n.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (title.isBlank() && text.isBlank()) return
+        val arrow = try {
+            n.getLargeIcon()?.loadDrawable(this)?.let { ArtColor.toBitmap(it, 72) }
+        } catch (_: Throwable) {
+            null
+        }
+        NotchHub.realNav = NavInfo(sbn.key, title, text, arrow, n.contentIntent)
     }
 
     private fun isCall(sbn: StatusBarNotification): Boolean {

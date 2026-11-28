@@ -31,7 +31,7 @@ class PlayerWing : Wing("player") {
 
     override fun size(m: NotchModel): FloatArray {
         val w = min(m.screenW - m.dp(16f), m.dp(360f))
-        return floatArrayOf(w, m.contentTop + m.dp(158f), m.dp(32f))
+        return floatArrayOf(w, m.contentPad + m.dp(158f), m.dp(if (m.island) 40f else 32f))
     }
 
     override fun eyes(m: NotchModel, pill: RectF, e: EyePose) {

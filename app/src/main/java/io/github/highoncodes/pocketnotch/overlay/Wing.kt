@@ -15,7 +15,17 @@ class EyePose {
     var tint: Int? = null
 }
 
-enum class Mood { NORMAL, HAPPY, WIDE, CLOSED, CURIOUS, CALM }
+enum class Mood {
+    NORMAL, HAPPY, WIDE, CLOSED, CURIOUS, CALM,
+    SQUINT,   // email: "hmm, work"
+    HEART,    // heart eyes
+    STAR,     // sparkly stars (charging, starry reactions)
+    DIZZY,    // spirals after a shake
+    TIRED,    // low battery: droopy lids
+    BORED,    // long silence: heavy lids, glancing around
+    YAWN,     // morning: squeezed eyes and a little "o" mouth
+    EXCITED,  // after a long hype: big shiny eyes
+}
 
 /**
  * A "wing" is one thing the notch can show: music wings, a track card, a notification glance,

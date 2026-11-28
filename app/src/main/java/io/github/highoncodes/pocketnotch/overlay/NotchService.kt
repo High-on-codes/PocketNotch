@@ -29,7 +29,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.highoncodes.pocketnotch.NotchHub
 import io.github.highoncodes.pocketnotch.R
-import io.github.highoncodes.pocketnotch.Settings
+import io.github.highoncodes.pocketnotch.features.BatteryMonitor
+import io.github.highoncodes.pocketnotch.features.Haptics
+import io.github.highoncodes.pocketnotch.features.RecordingMonitor
+import io.github.highoncodes.pocketnotch.features.ShakeDetector
+import io.github.highoncodes.pocketnotch.prefs.SettingsStore
 import io.github.highoncodes.pocketnotch.audio.AudioTap
 import io.github.highoncodes.pocketnotch.engine.BeatEngine
 import io.github.highoncodes.pocketnotch.features.DemoMode
@@ -47,12 +51,15 @@ class NotchService : Service() {
     companion object {
         const val ACTION_STOP = "io.github.highoncodes.pocketnotch.STOP"
         const val ACTION_DEMO = "io.github.highoncodes.pocketnotch.DEMO"
+        const val ACTION_TRIGGER = "io.github.highoncodes.pocketnotch.TRIGGER"
+        const val EXTRA_WHAT = "what"
         private const val CHANNEL = "notch"
         private const val NOTIF_ID = 1
         @Volatile var running = false; private set
 
-        fun start(context: Context, action: String? = null) {
+        fun start(context: Context, action: String? = null, what: String? = null) {
             val i = Intent(context, NotchService::class.java).setAction(action)
+            if (what != null) i.putExtra(EXTRA_WHAT, what)
             ContextCompat.startForegroundService(context, i)
         }
 
@@ -67,7 +74,10 @@ class NotchService : Service() {
     private lateinit var beat: BeatEngine
     private lateinit var media: MediaMonitor
     private lateinit var model: NotchModel
-    private lateinit var settings: Settings
+    private lateinit var battery: BatteryMonitor
+    private lateinit var recording: RecordingMonitor
+    private lateinit var shaker: ShakeDetector
+    private lateinit var haptics: Haptics
     private lateinit var demo: DemoMode
     private var island: IslandView? = null
     private var fx: FxView? = null
@@ -96,8 +106,8 @@ class NotchService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { model.screenOn = false; stopLoop(); tap.stop() }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> { model.screenOn = true; startLoop() }
+                Intent.ACTION_SCREEN_OFF -> { model.screenOn = false; stopLoop(); tap.stop(); shaker.stop() }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> { model.screenOn = true; model.onWake(); startLoop() }
             }
         }
     }
@@ -107,13 +117,18 @@ class NotchService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        settings = Settings(this)
+        SettingsStore.init(this)
         wm = getSystemService(WindowManager::class.java)
         tap = AudioTap()
         beat = BeatEngine(tap)
         media = MediaMonitor(this)
         model = NotchModel(this, tap, beat, media)
         demo = DemoMode(this, model)
+        haptics = Haptics(this)
+        model.haptic = { strong -> haptics.buzz(strong) }
+        battery = BatteryMonitor(this) { model.onPlugIn() }
+        recording = RecordingMonitor(this)
+        shaker = ShakeDetector(this) { if (SettingsStore.prefs.shake) model.onShake() }
         goForeground()
         if (!SysSettings.canDrawOverlays(this)) {
             Log.w("PocketNotch", "No overlay permission")
@@ -128,6 +143,7 @@ class NotchService : Service() {
         })
         val pm = getSystemService(PowerManager::class.java)
         model.screenOn = pm.isInteractive
+        battery.start()
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         startLoop()
     }
@@ -135,10 +151,11 @@ class NotchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                settings.enabled = false
+                SettingsStore.edit { it.copy(enabled = false) }
                 stopSelf()
             }
             ACTION_DEMO -> if (::demo.isInitialized) demo.start()
+            ACTION_TRIGGER -> if (::demo.isInitialized) demo.single(intent.getStringExtra(EXTRA_WHAT) ?: "")
         }
         return START_STICKY
     }
@@ -148,6 +165,9 @@ class NotchService : Service() {
         looping = false
         try { unregisterReceiver(screenReceiver) } catch (_: Throwable) {}
         if (::demo.isInitialized) demo.stop()
+        if (::battery.isInitialized) battery.stop()
+        if (::recording.isInitialized) recording.stop()
+        if (::shaker.isInitialized) shaker.stop()
         if (::media.isInitialized) media.stop()
         if (::tap.isInitialized) tap.stop()
         if (::model.isInitialized) model.dispose()
@@ -297,7 +317,11 @@ class NotchService : Service() {
     }
 
     private fun tickFrame(dt: Float) {
-        model.hidden = (settings.hideFullscreen && !statusBarVisible) || (settings.hideLandscape && landscape)
+        val p = SettingsStore.prefs
+        model.hidden = (p.hideFullscreen && !statusBarVisible) || (p.hideLandscape && landscape)
+        // Optional monitors follow their switches live.
+        if (p.recordingDots) recording.start() else recording.stop()
+        if (p.shake && model.screenOn) shaker.start() else shaker.stop()
         if (!model.playing && tap.running && NotchHub.demoPlaying == null) tap.stop()   // save battery while paused
         model.tick(dt)
         island?.checkLongPress()

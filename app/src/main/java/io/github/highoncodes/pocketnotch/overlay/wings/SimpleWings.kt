@@ -9,6 +9,7 @@ import io.github.highoncodes.pocketnotch.overlay.EyePose
 import io.github.highoncodes.pocketnotch.overlay.Mood
 import io.github.highoncodes.pocketnotch.overlay.NotchModel
 import io.github.highoncodes.pocketnotch.overlay.Wing
+import io.github.highoncodes.pocketnotch.prefs.ReactionMood
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -26,8 +27,14 @@ class FaceWing : Wing("face") {
 /** After two quiet minutes the eyes close and a little z drifts up. */
 class SleepWing : Wing("sleep") {
     override val priority = 5
-    override fun wants(m: NotchModel) =
-        m.settings.sleepWhenIdle && !m.playing && m.activeCall == null && m.t - m.lastActivity > 120
+    override fun wants(m: NotchModel): Boolean {
+        if (m.t < m.forceSleepUntil) return true
+        if (m.playing || m.activeCall != null || m.expanded) return false
+        // Night schedule: doze unless the phone was just picked up / unlocked.
+        if (m.night && m.t - m.lastWake > 45 && m.t - m.lastActivity > 45) return true
+        // Any time: after five quiet minutes.
+        return m.p.sleepWhenIdle && m.t - m.lastActivity > 300
+    }
     override fun size(m: NotchModel) = floatArrayOf(m.w0 - m.dp(14f), m.h0 - m.dp(3f), (m.h0 - m.dp(3f)) / 2)
     override fun draw(c: Canvas, m: NotchModel, pill: RectF) {}
     override fun eyes(m: NotchModel, pill: RectF, e: EyePose) {
@@ -96,7 +103,7 @@ class TrackWing : Wing("track") {
 
     override fun size(m: NotchModel): FloatArray {
         val w = min(m.screenW - m.dp(16f), max(m.w0 + m.dp(40f), m.dp(330f)))
-        return floatArrayOf(w, m.contentTop + m.dp(66f), m.dp(28f))
+        return floatArrayOf(w, m.contentPad + m.dp(66f), m.dp(if (m.island) 34f else 28f))
     }
 
     override fun draw(c: Canvas, m: NotchModel, pill: RectF) {
@@ -162,7 +169,16 @@ class NotifWing : Wing("notification") {
 
     override fun eyes(m: NotchModel, pill: RectF, e: EyePose) {
         val age = m.t - m.notifAt
-        e.mood = if (age < 0.8) Mood.WIDE else Mood.CURIOUS
+        // A quick surprise, then the app's own reaction (editable per app in the companion app).
+        e.mood = if (age < 0.6) Mood.WIDE else when (m.notifEvent?.mood) {
+            ReactionMood.HAPPY -> Mood.HAPPY
+            ReactionMood.WIDE -> Mood.WIDE
+            ReactionMood.SQUINT -> Mood.SQUINT
+            ReactionMood.HEART -> Mood.HEART
+            ReactionMood.CALM -> Mood.CALM
+            ReactionMood.STAR -> Mood.STAR
+            else -> Mood.CURIOUS
+        }
         e.lookX = 1f
         e.lookY = 0.1f
         e.tint = ArtColor.mix(m.notifEvent?.tint ?: Color.WHITE, Color.WHITE, 0.55f)

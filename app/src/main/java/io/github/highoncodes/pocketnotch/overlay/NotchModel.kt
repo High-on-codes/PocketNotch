@@ -10,7 +10,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
@@ -18,19 +17,25 @@ import io.github.highoncodes.pocketnotch.CallInfo
 import io.github.highoncodes.pocketnotch.NotchHub
 import io.github.highoncodes.pocketnotch.NotifEvent
 import io.github.highoncodes.pocketnotch.NowPlaying
-import io.github.highoncodes.pocketnotch.Settings
+import io.github.highoncodes.pocketnotch.Trigger
 import io.github.highoncodes.pocketnotch.audio.AudioTap
 import io.github.highoncodes.pocketnotch.engine.ArtColor
 import io.github.highoncodes.pocketnotch.engine.BeatEngine
 import io.github.highoncodes.pocketnotch.engine.Spring
 import io.github.highoncodes.pocketnotch.media.MediaMonitor
 import io.github.highoncodes.pocketnotch.overlay.wings.CallWing
+import io.github.highoncodes.pocketnotch.overlay.wings.ChargingWing
 import io.github.highoncodes.pocketnotch.overlay.wings.FaceWing
 import io.github.highoncodes.pocketnotch.overlay.wings.MusicWing
+import io.github.highoncodes.pocketnotch.overlay.wings.NavWing
 import io.github.highoncodes.pocketnotch.overlay.wings.NotifWing
 import io.github.highoncodes.pocketnotch.overlay.wings.PlayerWing
 import io.github.highoncodes.pocketnotch.overlay.wings.SleepWing
 import io.github.highoncodes.pocketnotch.overlay.wings.TrackWing
+import io.github.highoncodes.pocketnotch.prefs.IslandStyle
+import io.github.highoncodes.pocketnotch.prefs.NotchPrefs
+import io.github.highoncodes.pocketnotch.prefs.SettingsStore
+import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -41,58 +46,104 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * The notch's brain: picks a wing, runs every spring, reacts to beats, drops, notifications and
- * calls, and draws. Everything is in screen pixels. [IslandView] draws the pill (the touchable
- * window) and [FxView] draws glow, shockwaves and particles (a click-through window behind it).
+ * The notch's brain: picks a wing, runs every spring, reacts to beats, drops, notifications,
+ * calls and the phone itself, and draws. Everything is in screen pixels. [IslandView] draws the
+ * pill (the touchable window) and [FxView] draws glow, shockwaves and particles behind it.
+ *
+ * @param preview true for the companion app's live preview: never touches the audio tap and fakes the beat.
  */
-class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, val media: MediaMonitor) : NotchHub.Listener {
-    val settings = Settings(context)
+class NotchModel(
+    val context: Context,
+    val tap: AudioTap,
+    val beat: BeatEngine,
+    val media: MediaMonitor,
+    val preview: Boolean = false,
+) : NotchHub.Listener {
     val d = context.resources.displayMetrics.density
     fun dp(v: Float) = v * d
+    val p: NotchPrefs get() = SettingsStore.prefs
 
-    // ---- Geometry (set by the service from the display and its cutout) ----
+    /** Set by the service: a tiny vibration (strong = drop). */
+    var haptic: ((strong: Boolean) -> Unit)? = null
+
+    // ---- Geometry ----
     var screenW = context.resources.displayMetrics.widthPixels.toFloat()
-    var cx = screenW / 2
-    var h0 = dp(30f)          // compact height
-    var w0 = dp(124f)         // compact width
-    var spread0 = dp(20f)     // eye spacing when compact
-    var eyeY0 = dp(15f)
-    var hole: RectF? = null   // camera cutout we wrap around, if any
-    var contentTop = dp(14f)  // below the camera area, for expanded layouts
+    private var statusBar = dp(28f)
+    private var cutout: RectF? = null
+    var cx = screenW / 2; private set
+    var top = dp(8f); private set            // the pill's top edge (0 for the classic notch)
+    var h0 = dp(32f); private set            // compact height
+    var w0 = dp(120f); private set           // compact width
+    var spread0 = dp(20f); private set       // eye spacing when compact
+    var eyeY0 = dp(24f); private set         // eyes' centre line when compact
+    var contentTop = dp(22f); private set    // where expanded content starts (below the camera)
+    val contentPad get() = contentTop - top
+    var hole: RectF? = null; private set     // camera cutout we wrap around, if any
+    val island get() = p.style == IslandStyle.ISLAND
+    private var geomKey = ""
 
-    fun setGeometry(screenWidth: Int, statusBar: Int, cutout: Rect?) {
+    fun setGeometry(screenWidth: Int, statusBarPx: Int, cut: Rect?) {
         screenW = screenWidth.toFloat()
-        val c = cutout?.let { RectF(it) }
-        val centered = c != null && c.top <= dp(4f) && abs(c.centerX() - screenW / 2) < dp(48f) && c.width() < screenW * 0.4f
-        if (centered) {
+        statusBar = statusBarPx.toFloat()
+        cutout = cut?.let { RectF(it) }
+        geomKey = ""
+    }
+
+    /** Recompute placement from the display + Look settings (cheap; re-run when they change). */
+    private fun layoutGeometry() {
+        val s = p
+        val key = "$screenW|$statusBar|$cutout|${s.style}|${s.size}|${s.snapToCamera}|${s.offsetX}|${s.offsetY}"
+        if (key == geomKey) return
+        geomKey = key
+        val c = cutout
+        val centered = c != null && c.top <= dp(6f) && abs(c.centerX() - screenW / 2) < screenW * 0.3f && c.width() < screenW * 0.4f
+        val offX = s.offsetX.coerceIn(-1f, 1f) * screenW / 4      // up to a quarter of the screen
+        val offY = s.offsetY.coerceIn(0f, 1f) * dp(80f)
+        if (c != null && centered && s.snapToCamera) {
+            // Wrap the punch-hole: camera inside the pill, an eye on each side.
             hole = c
-            cx = c.centerX()
-            h0 = max(c.bottom + dp(5f), dp(26f))
-            spread0 = c.width() + dp(20f)
-            w0 = spread0 + dp(56f)
-            eyeY0 = c.centerY()
-            contentTop = c.bottom + dp(6f)
+            spread0 = c.width() + dp(20f) * s.size
+            w0 = spread0 + dp(58f) * s.size
+            if (island) {
+                top = max(0f, c.top - dp(5f)) + offY
+                h0 = max(dp(30f) * s.size, c.height() + dp(10f))
+            } else {
+                top = 0f
+                h0 = max(c.bottom + dp(5f), dp(26f))
+            }
+            cx = c.centerX() + offX
+            eyeY0 = if (island) top + h0 / 2 else c.centerY()
+            contentTop = if (island) top + h0 - dp(2f) else c.bottom + dp(6f)
         } else {
             hole = null
-            cx = screenW / 2
-            h0 = max(dp(30f), statusBar * 0.95f)
-            spread0 = dp(20f)
-            w0 = dp(124f)
-            eyeY0 = h0 / 2
-            contentTop = dp(14f)
+            w0 = dp(120f) * s.size
+            spread0 = dp(20f) * s.size
+            if (island) {
+                top = dp(8f) + offY
+                h0 = dp(32f) * s.size
+            } else {
+                top = 0f
+                h0 = max(dp(30f) * s.size, statusBar * 0.95f)
+            }
+            cx = screenW / 2 + offX
+            eyeY0 = top + h0 / 2
+            contentTop = top + dp(16f)
         }
+        cx = cx.coerceIn(dp(70f), screenW - dp(70f))
     }
 
     // ---- Wings (features) ----
     val player = PlayerWing()
     val call = CallWing()
     val notif = NotifWing()
+    val charging = ChargingWing()
+    val nav = NavWing()
     val track = TrackWing()
     val music = MusicWing()
     val face = FaceWing()
     val sleep = SleepWing()
     /** Every feature the notch can show. Add new wings here. */
-    val wings: List<Wing> = listOf(player, call, notif, track, music, sleep, face).sortedByDescending { it.priority }
+    val wings: List<Wing> = listOf(player, call, notif, charging, nav, track, music, sleep, face).sortedByDescending { it.priority }
 
     var wing: Wing = face; private set
     var contentWing: Wing = face; private set
@@ -102,27 +153,48 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     var t = 0.0; private set
     var lastActivity = 0.0
     var expanded = false
-    var expandedAt = 0.0
     var lastInteraction = 0.0
     var forcePlayerUntil = -1.0
     var hidden = false          // fullscreen app / landscape
     var fade = 1f; private set
     var screenOn = true
 
-    val nowPlaying: NowPlaying? get() = NotchHub.nowPlaying
+    /** The app's preview can pretend something is playing. */
+    var previewTrack: NowPlaying? = null
+    val nowPlaying: NowPlaying? get() = previewTrack ?: NotchHub.nowPlaying
     val playing get() = nowPlaying?.playing == true
-    val activeCall: CallInfo? get() = if (settings.calls || NotchHub.demoCall != null) NotchHub.call else null
+    val activeCall: CallInfo? get() = if (p.calls || NotchHub.demoCall != null) NotchHub.call else null
 
     var shownTrack: NowPlaying? = null
     var trackUntil = -1.0
     var notifEvent: NotifEvent? = null
     var notifAt = -10.0
     var notifUntil = -1.0
+    var chargeUntil = -1.0
+    var chargeAt = -10.0
+    var chargeDemoLevel = -1
+
+    // Sleep / wake / moods
+    var lastWake = 0.0
+    var forceSleepUntil = -1.0
+    var night = false; private set
+    private var nightCheck = -10.0
+    private var yawnedToday = -1
+    var yawnStart = -10.0; private set
+    var dizzyUntil = -1.0
+    var dizzyStart = -10.0; private set
+    private var hypeSeconds = 0.0
+    var excitedUntil = -1.0
+    var happyUntil = -1.0
+
+    // Gesture feedback
+    var flashGlyph = ""; private set
+    var flashUntil = -1.0; private set
 
     // Shape springs
     val w = Spring(w0)
     val h = Spring(h0)
-    val r = Spring(dp(15f))
+    val r = Spring(dp(16f))
     val bounce = Spring(0f, 210f, 14f)
     var shake = 0f
 
@@ -135,7 +207,7 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     var squish = 0f
     var lookX = 0f
     var lookY = 0f
-    private var blink = 0f
+    var blink = 0f; private set
     private var blinkStart = -1.0
     private var nextBlink = 2.0
     private var nextGlance = 6.0
@@ -162,9 +234,12 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     private val particles = ArrayList<Particle>()
     private class Ring(var age: Float, val strength: Float, val color: Int)
     private val rings = ArrayList<Ring>()
+    private val eyes = EyeRenderer(this)
 
     init {
         NotchHub.addListener(this)
+        layoutGeometry()
+        w.snap(w0); h.snap(h0); eyeX.snap(cx); eyeY.snap(eyeY0); eyeSpread.snap(spread0)
     }
 
     fun dispose() = NotchHub.removeListener(this)
@@ -173,7 +248,7 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
 
     override fun onTrackChanged(np: NowPlaying) {
         beat.resetListening()
-        if (!settings.trackCard && NotchHub.demoPlaying == null) return
+        if (!p.trackCard && NotchHub.demoPlaying == null) return
         shownTrack = np
         trackUntil = t + 4.2
         bounce.velocity += 160f
@@ -181,7 +256,7 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     }
 
     override fun onNotification(e: NotifEvent) {
-        if (!screenOn) return
+        if (!screenOn && !preview) return
         notifEvent = e
         notifAt = t
         notifUntil = t + 3.2
@@ -195,11 +270,68 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         lastActivity = t
     }
 
+    override fun onTrigger(t: Trigger) {
+        when (t) {
+            Trigger.CHARGING -> onPlugIn(demoLevel = 76)
+            Trigger.SHAKE -> onShake()
+            Trigger.DROP -> onDrop()
+            Trigger.SLEEP -> { forceSleepUntil = this.t + 8; lastActivity = this.t - 1000 }
+            Trigger.YAWN -> yawn()
+            Trigger.RECORDING -> bounce.velocity += 80f
+        }
+    }
+
+    /** Charger connected. */
+    fun onPlugIn(demoLevel: Int = -1) {
+        if (!p.charging && demoLevel < 0) return
+        chargeDemoLevel = demoLevel
+        chargeAt = t
+        chargeUntil = t + 4
+        bounce.velocity += 180f
+        lastActivity = t
+        wake()
+    }
+
+    /** The phone was shaken. */
+    fun onShake() {
+        dizzyStart = t
+        dizzyUntil = t + 1.6
+        bounce.velocity += 200f
+        lastActivity = t
+    }
+
+    /** Screen turned on / phone unlocked. */
+    fun onWake() {
+        lastWake = t
+        lastActivity = t
+        val cal = Calendar.getInstance()
+        val minutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        // Morning: the first wake within 3 h after the sleep schedule ends gets a big yawn.
+        if (p.sleepSchedule && p.moods && yawnedToday != day) {
+            val since = ((minutes - p.sleepEnd) + 1440) % 1440
+            if (since < 180) {
+                yawnedToday = day
+                yawn()
+            }
+        }
+    }
+
+    fun yawn() {
+        yawnStart = t
+        lastActivity = t
+    }
+
+    fun wake() {
+        forceSleepUntil = -1.0
+        lastWake = t
+    }
+
     // ---- Derived ----
 
     /** Music is playing and we're in a wing that dances. */
     val grooving: Boolean
-        get() = playing && beat.grooving && (wing === music || wing === track || wing === player || wing === notif)
+        get() = playing && beat.grooving && (wing === music || wing === track || wing === player || wing === notif || wing === nav)
 
     val glowTint: Int
         get() {
@@ -212,7 +344,7 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         get() {
             val ww = max(dp(40f), w.value)
             val hh = max(dp(16f), h.value + bounce.value * 0.6f * d)
-            return RectF(cx - ww / 2 + shake, 0f, cx + ww / 2 + shake, hh)
+            return RectF(cx - ww / 2 + shake, top, cx + ww / 2 + shake, top + hh)
         }
 
     /** Where the touchable window must be (screen px), or null when the notch shouldn't take touches. */
@@ -221,27 +353,45 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         val target = wing.size(this)
         val cur = islandRect
         val tw = max(target[0], cur.width()) + dp(20f)
-        val th = max(target[1], cur.height()) + dp(12f)   // a small band under the pill is easier to hit
+        val th = top + max(target[1], cur.height()) + dp(12f)   // a small band under the pill is easier to hit
         return RectF(cx - tw / 2, 0f, cx + tw / 2, th)
     }
 
     val calm: Boolean
         get() = !playing && particles.isEmpty() && rings.isEmpty() && !expanded && wing === contentWing &&
             w.settled(wing.size(this)[0]) && h.settled(wing.size(this)[1]) && abs(bounce.value) < 0.5f &&
-            NotchHub.demoPlaying == null && activeCall == null
+            NotchHub.demoPlaying == null && activeCall == null && t > dizzyUntil && t - yawnStart > 3 &&
+            t > flashUntil && !recordingVisible
+
+    val recordingVisible get() = p.recordingDots && (NotchHub.cameraInUse || NotchHub.micInUse || NotchHub.screenRecorded || NotchHub.demoRecording)
+
+    val lowBattery get() = NotchHub.batteryLevel in 0..20 && !NotchHub.charging
 
     // ---- Frame ----
 
     fun tick(dt: Float) {
         t += dt
+        layoutGeometry()
         if (playing) {
-            if (settings.audioReactive && NotchHub.demoPlaying == null) tap.start()
+            if (!preview && p.audioReactive && NotchHub.demoPlaying == null) tap.start()
             lastActivity = t
         }
-        beat.fallbackBpm = if (playing && (!settings.audioReactive || tap.looksBlocked(playing))) 120.0 else null
+        beat.fallbackBpm = if (playing && (preview || !p.audioReactive || tap.looksBlocked(playing))) 120.0 else null
         beat.update(dt)
         if (expanded && t - lastInteraction > 10 && t > forcePlayerUntil) collapse()
         if (expanded && nowPlaying == null) collapse()
+
+        // Night schedule (checked every few seconds).
+        if (t - nightCheck > 5) {
+            nightCheck = t
+            night = p.sleepSchedule && inSchedule()
+        }
+
+        // Moods: a long hype leaves it excited for a while.
+        if (beat.hyped && playing) {
+            hypeSeconds += dt
+            if (hypeSeconds > 10 && p.moods) excitedUntil = t + 60
+        } else if (!playing) hypeSeconds = max(0.0, hypeSeconds - dt * 0.2)
 
         // Pick the wing.
         val next = wings.first { it.wants(this) }
@@ -275,7 +425,11 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         h.step(g[1] + pulseH, dt)
         r.step(g[2], dt)
         bounce.step(0f, dt)
-        shake = if (beat.dropPulse > 0.3f && playing) (sin(t * 70) * dp(4f) * (beat.dropPulse - 0.3f)).toFloat() else 0f
+        shake = when {
+            beat.dropPulse > 0.3f && playing -> (sin(t * 70) * dp(4f) * (beat.dropPulse - 0.3f)).toFloat()
+            t < dizzyUntil -> (sin(t * 40) * dp(2.5f) * ((dizzyUntil - t) / 1.6)).toFloat()
+            else -> 0f
+        }
 
         // Content cross-fade.
         if (contentWing !== wing) {
@@ -295,6 +449,14 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         updateParticles(dt)
     }
 
+    private fun inSchedule(): Boolean {
+        val cal = Calendar.getInstance()
+        val m = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val s = p.sleepStart
+        val e = p.sleepEnd
+        return if (s <= e) m in s until e else m >= s || m < e
+    }
+
     private fun onBeat() {
         val hyped = beat.hyped
         bounce.velocity += if (wing === player) 25f else if (hyped) 130f else 60f
@@ -303,15 +465,18 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
             spawnNotes(if (hyped) 2 else 1)
             rings.add(Ring(0f, if (hyped) 1f else 0.6f, glowTint))
         }
+        if (p.hapticBeats) haptic?.invoke(false)
     }
 
-    private fun onDrop() {
+    fun onDrop() {
         dropUntil = t + 0.9
         bounce.velocity += 420f
         spawnNotes(12)
         burstConfetti(30)
         rings.add(Ring(0f, 1.6f, glowTint))
         rings.add(Ring(-0.12f, 1.2f, glowTint))
+        if (p.hapticDrops || p.hapticBeats) haptic?.invoke(true)
+        lastActivity = t
     }
 
     // ---- Touch (screen px) ----
@@ -319,14 +484,31 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     fun onTap(x: Float, y: Float) {
         lastInteraction = t
         lastActivity = t
+        wake()
         if (wing.onTap(this, x, y)) return
         if (nowPlaying != null) expand() else poke()
+    }
+
+    /** Pill gestures: swipe left = previous, swipe right = next, double-tap = play/pause. */
+    fun onGesture(kind: String) {
+        lastInteraction = t
+        lastActivity = t
+        if (nowPlaying == null) { poke(); return }
+        when (kind) {
+            "next" -> { media.next(); flash("»"); lookX = 1f; bounce.velocity += 90f }
+            "previous" -> { media.previous(); flash("«"); lookX = -1f; bounce.velocity += 90f }
+            "playpause" -> { media.playPause(); flash(if (playing) "▶" else "❚❚"); bounce.velocity += 120f }
+        }
+    }
+
+    private fun flash(glyph: String) {
+        flashGlyph = glyph
+        flashUntil = t + 0.7
     }
 
     fun expand() {
         if (nowPlaying == null) return
         expanded = true
-        expandedAt = t
         lastInteraction = t
         trackUntil = -1.0
     }
@@ -341,18 +523,16 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         bounce.velocity += 220f
     }
 
-    var happyUntil = -1.0
-
     // ---- Eyes ----
 
     private fun updateEyes(dt: Float, groove: Boolean) {
         val isl = islandRect
-        pose.x = cx; pose.y = eyeY0; pose.spread = spread0; pose.scale = 1.2f
+        pose.x = cx; pose.y = eyeY0; pose.spread = spread0; pose.scale = 1.2f * min(1.25f, p.size)
         pose.lookX = 0f; pose.lookY = 0f; pose.mood = null; pose.tint = null
-        // Idle glances around.
+        // Idle glances around (more often when bored).
         if (t > nextGlance) {
             glance = Triple(Random.nextFloat() * 2 - 1, Random.nextFloat() * 0.8f, t + 1.1)
-            nextGlance = t + 5 + Random.nextDouble() * 7
+            nextGlance = t + if (bored) 1.5 + Random.nextDouble() * 2.5 else 5 + Random.nextDouble() * 7
         }
         glance?.let { (gx, gy, until) -> if (t < until) { pose.lookX = gx; pose.lookY = gy } else glance = null }
         wing.eyes(this, isl, pose)
@@ -367,7 +547,8 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
             tilt.step(side * 0.14f * hype, dt)
             squish = beat.beat * hype
         } else {
-            tilt.step(if (pose.mood == Mood.CURIOUS) 0.12f * pose.lookX else 0f, dt)
+            val wobble = if (t < dizzyUntil) (sin(t * 18) * 0.25).toFloat() else 0f
+            tilt.step(wobble + if (pose.mood == Mood.CURIOUS) 0.12f * pose.lookX else 0f, dt)
             squish *= max(0f, 1 - dt * 12)
             if (wing === sleep) ey += (sin(t * 1.6) * dp(0.8f)).toFloat()   // breathing
         }
@@ -378,19 +559,26 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         lookX += (pose.lookX - lookX) * min(1f, dt * 10)
         lookY += (pose.lookY - lookY) * min(1f, dt * 10)
 
-        // Blinks.
+        // Blinks (slower when tired or bored).
         if (t > nextBlink && blinkStart < 0) blinkStart = t
         if (blinkStart >= 0) {
-            val p = (t - blinkStart) / 0.14
-            if (p >= 1) {
+            val slow = lowBattery || bored
+            val dur = if (slow) 0.3 else 0.14
+            val q = (t - blinkStart) / dur
+            if (q >= 1) {
                 blink = 0f; blinkStart = -1.0
-                nextBlink = t + if (Random.nextFloat() < 0.2f) 0.22 else 2.5 + Random.nextDouble() * 3.5
-            } else blink = sin(p * PI).toFloat()
+                nextBlink = t + if (Random.nextFloat() < 0.2f) 0.22 else if (slow) 1.6 + Random.nextDouble() * 2 else 2.5 + Random.nextDouble() * 3.5
+            } else blink = sin(q * PI).toFloat()
         }
     }
 
+    /** No music, no notifications, no touches for a minute: bored. */
+    val bored get() = p.moods && !playing && t - lastActivity > 60 && wing === face
+
     val mood: Mood
         get() {
+            if (t < dizzyUntil) return Mood.DIZZY
+            if (t - yawnStart < 2.6) return Mood.YAWN
             pose.mood?.let { return it }
             if (t < dropUntil && playing) return Mood.WIDE
             if (grooving) {
@@ -398,6 +586,9 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
                 return if (beat.hyped || beat.beatCount % 8 < 6) Mood.HAPPY else Mood.NORMAL
             }
             if (t < happyUntil) return Mood.HAPPY
+            if (lowBattery) return Mood.TIRED
+            if (p.moods && t < excitedUntil) return Mood.EXCITED
+            if (bored) return Mood.BORED
             return Mood.NORMAL
         }
 
@@ -405,7 +596,9 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     val eyeTint: Int
         get() = pose.tint ?: when {
             wing === sleep -> Color.rgb(0xB8, 0xBC, 0xC8)
+            t < dizzyUntil -> Color.rgb(0xD9, 0xC8, 0xFF)
             playing -> ArtColor.mix(glowTint, white, 0.55f)
+            lowBattery -> Color.rgb(0xC9, 0xC9, 0xC9)
             else -> white
         }
 
@@ -450,17 +643,17 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         }
         val it = particles.iterator()
         while (it.hasNext()) {
-            val p = it.next()
-            p.age += dt
-            when (p.kind) {
-                Kind.CONFETTI -> { p.vy += dp(300f) * dt; p.vx *= 0.4f.pow(dt) }
-                Kind.NOTE -> p.vx += (sin(p.age * 6.0) * dp(40f) * dt).toFloat()
-                Kind.ZZZ -> p.vx = (sin(p.age * 3.0) * dp(12f)).toFloat()
+            val q = it.next()
+            q.age += dt
+            when (q.kind) {
+                Kind.CONFETTI -> { q.vy += dp(300f) * dt; q.vx *= 0.4f.pow(dt) }
+                Kind.NOTE -> q.vx += (sin(q.age * 6.0) * dp(40f) * dt).toFloat()
+                Kind.ZZZ -> q.vx = (sin(q.age * 3.0) * dp(12f)).toFloat()
             }
-            p.x += p.vx * dt
-            p.y += p.vy * dt
-            p.rot += p.spin * dt
-            if (p.age > p.life || p.y > dp(320f)) it.remove()
+            q.x += q.vx * dt
+            q.y += q.vy * dt
+            q.rot += q.spin * dt
+            if (q.age > q.life || q.y > dp(400f)) it.remove()
         }
         val ri = rings.iterator()
         while (ri.hasNext()) {
@@ -478,11 +671,19 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
     private val path = Path()
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
 
-    /** Notch outline: flat top flush with the screen edge, little inverse "ears", round bottom. */
-    fun shape(rc: RectF, radius: Float, ear: Float = dp(7f), out: Path = path): Path {
-        val rr = max(2f, min(radius, min(rc.height() - 1, rc.width() / 2)))
-        val s = ear
+    /**
+     * The outline. Island: a floating capsule / rounded card, like the Dynamic Island.
+     * Notch: flat top flush with the screen edge, little inverse "ears", round bottom.
+     */
+    fun shape(rc: RectF, radius: Float, out: Path = path, grow: Float = 0f): Path {
         out.reset()
+        if (island) {
+            val rr = max(2f, min(radius, min(rc.height() / 2, rc.width() / 2)))
+            out.addRoundRect(rc, rr, rr, Path.Direction.CW)
+            return out
+        }
+        val rr = max(2f, min(radius, min(rc.height() - 1, rc.width() / 2)))
+        val s = dp(7f) + grow * 0.2f
         out.moveTo(rc.left - s, rc.top)
         out.cubicTo(rc.left - s * 0.2f, rc.top, rc.left, rc.top + s * 0.2f, rc.left, rc.top + s)
         out.lineTo(rc.left, rc.bottom - rr)
@@ -495,11 +696,17 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         return out
     }
 
+    /** The pill grown by [g] on every side (only sideways and down for the classic notch). */
+    private fun grown(isl: RectF, g: Float) =
+        RectF(isl.left - g, if (island) isl.top - g else isl.top, isl.right + g, isl.bottom + g)
+
     private fun glowNow(): Pair<Int, Float> {
-        wing.glow(this)?.let { return it }
-        if (wing === sleep) return glowTint to 0f
-        val i = if (playing) 0.35f + beat.bass * 0.5f + beat.beat * 0.35f + beat.dropPulse * 0.8f else 0f
-        return glowTint to i
+        val base = wing.glow(this) ?: if (wing === sleep) glowTint to 0f
+        else if (playing) glowTint to (0.35f + beat.bass * 0.5f + beat.beat * 0.35f + beat.dropPulse * 0.8f)
+        else if (t < dizzyUntil) Color.rgb(0xB3, 0x8C, 0xFF) to 0.4f
+        else glowTint to 0f
+        if (!p.glow) return base.first to 0f
+        return base.first to base.second * p.glowIntensity
     }
 
     /** Glow, shockwaves and particles: the click-through window behind the pill. */
@@ -511,46 +718,46 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         if (intensity > 0.01f) {
             val layers = 9
             for (k in layers downTo 1) {
-                val grow = k * dp(2.4f)
+                val g = k * dp(2.4f)
                 val a = intensity * 0.085f * (1 - (k - 1) / layers.toFloat()).pow(1.6f) * fade
                 fill.color = ArtColor.withAlpha(gc, a)
-                c.drawPath(shape(RectF(isl.left - grow, isl.top, isl.right + grow, isl.bottom + grow), r.value + grow, dp(7f), tmp), fill)
+                c.drawPath(shape(grown(isl, g), r.value + g, tmp, g), fill)
             }
         }
         for (ring in rings) {
             if (ring.age < 0) continue
-            val p = ring.age / 0.7f
-            val grow = dp(4f) + p * dp(30f) * ring.strength
-            stroke.color = ArtColor.withAlpha(ring.color, 0.6f * (1 - p).pow(2) * min(1f, ring.strength) * fade)
-            stroke.strokeWidth = dp(2.2f) * (1 - p) + dp(0.4f)
-            c.drawPath(shape(RectF(isl.left - grow, isl.top, isl.right + grow, isl.bottom + grow), r.value + grow, dp(7f), tmp), stroke)
+            val q = ring.age / 0.7f
+            val g = dp(4f) + q * dp(30f) * ring.strength
+            stroke.color = ArtColor.withAlpha(ring.color, 0.6f * (1 - q).pow(2) * min(1f, ring.strength) * fade)
+            stroke.strokeWidth = dp(2.2f) * (1 - q) + dp(0.4f)
+            c.drawPath(shape(grown(isl, g), r.value + g, tmp, g), stroke)
         }
-        for (p in particles) {
-            val a = min(1f, 2 * (1 - p.age / p.life)) * fade
-            when (p.kind) {
+        for (q in particles) {
+            val a = min(1f, 2 * (1 - q.age / q.life)) * fade
+            when (q.kind) {
                 Kind.NOTE, Kind.ZZZ -> {
                     c.save()
-                    c.rotate(if (p.kind == Kind.NOTE) ((sin(p.age * 5.0) * 0.35 + p.spin * 0.2) * 57.3).toFloat() else 0f, p.x, p.y)
-                    if (p.kind == Kind.NOTE) {
-                        fill.shader = RadialGradient(p.x, p.y, p.size * 0.8f, ArtColor.withAlpha(p.color, 0.35f * a), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                        c.drawCircle(p.x, p.y, p.size * 0.8f, fill)
+                    c.rotate(if (q.kind == Kind.NOTE) ((sin(q.age * 5.0) * 0.35 + q.spin * 0.2) * 57.3).toFloat() else 0f, q.x, q.y)
+                    if (q.kind == Kind.NOTE) {
+                        fill.shader = RadialGradient(q.x, q.y, q.size * 0.8f, ArtColor.withAlpha(q.color, 0.35f * a), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                        c.drawCircle(q.x, q.y, q.size * 0.8f, fill)
                         fill.shader = null
                     }
-                    text.textSize = p.size
+                    text.textSize = q.size
                     text.typeface = Typeface.DEFAULT_BOLD
-                    text.color = ArtColor.withAlpha(if (p.kind == Kind.NOTE) ArtColor.mix(p.color, Color.WHITE, 0.3f) else p.color, a)
+                    text.color = ArtColor.withAlpha(if (q.kind == Kind.NOTE) ArtColor.mix(q.color, Color.WHITE, 0.3f) else q.color, a)
                     text.textAlign = Paint.Align.CENTER
-                    c.drawText(p.glyph, p.x, p.y + p.size * 0.35f, text)
+                    c.drawText(q.glyph, q.x, q.y + q.size * 0.35f, text)
                     text.textAlign = Paint.Align.LEFT
                     c.restore()
                 }
                 Kind.CONFETTI -> {
                     c.save()
-                    c.translate(p.x, p.y)
-                    c.rotate(p.rot * 57.3f)
-                    c.scale(1f, abs(cos(p.rot * 0.7f)) + 0.2f)
-                    fill.color = ArtColor.withAlpha(p.color, a)
-                    c.drawRect(-p.size / 2, -p.size * 0.35f, p.size / 2, p.size * 0.35f, fill)
+                    c.translate(q.x, q.y)
+                    c.rotate(q.rot * 57.3f)
+                    c.scale(1f, abs(cos(q.rot * 0.7f)) + 0.2f)
+                    fill.color = ArtColor.withAlpha(q.color, a)
+                    c.drawRect(-q.size / 2, -q.size * 0.35f, q.size / 2, q.size * 0.35f, fill)
                     c.restore()
                 }
             }
@@ -562,80 +769,68 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         if (fade < 0.02f) return
         val isl = islandRect
         val sc = c.saveLayerAlpha(null, (fade * 255).toInt())
-        val p = shape(isl, r.value)
-        c.drawPath(p, black)
+        val outline = shape(isl, r.value)
+        c.drawPath(outline, black)
         val (gc, intensity) = glowNow()
         if (intensity > 0.01f) {
             // Hairline rim lit by the music.
             stroke.color = ArtColor.withAlpha(gc, min(0.6f, intensity * 0.45f))
             stroke.strokeWidth = dp(1f)
-            c.drawPath(shape(RectF(isl.left + dp(0.5f), isl.top - 1, isl.right - dp(0.5f), isl.bottom - dp(0.5f)), r.value - dp(0.5f), dp(7f), Path()), stroke)
+            val inset = RectF(isl.left + dp(0.5f), if (island) isl.top + dp(0.5f) else isl.top - 1, isl.right - dp(0.5f), isl.bottom - dp(0.5f))
+            c.drawPath(shape(inset, r.value - dp(0.5f), Path()), stroke)
         }
         c.save()
-        c.clipPath(p)
+        c.clipPath(outline)
         val ca = c.saveLayerAlpha(isl, (contentAlpha * 255).toInt())
         contentWing.draw(c, this, isl)
         c.restoreToCount(ca)
-        drawEyes(c)
+        if (t < flashUntil) drawFlash(c, isl)
+        eyes.draw(c)
+        drawRecordingDots(c, isl)
         c.restore()
         c.restoreToCount(sc)
     }
 
-    private fun drawEyes(c: Canvas) {
-        val s = eyeScale.value * d
-        val ex = eyeX.value
-        val ey = eyeY.value
-        val spread = eyeSpread.value
-        val tintE = eyeTint
-        val m = mood
-        c.save()
-        if (abs(tilt.value) > 0.001f || squish > 0.01f) {
-            // Head-nod sway and a squish on every beat.
-            c.rotate(tilt.value * 57.2958f, ex, ey)
-            c.scale(1 + squish * 0.14f, 1 - squish * 0.22f, ex, ey)
-        }
-        for (sgn in floatArrayOf(-1f, 1f)) {
-            val x = ex + sgn * spread / 2
-            // Soft glow behind each eye.
-            val gr = (if (m == Mood.WIDE || m == Mood.CURIOUS) 9f else 7f) * s
-            fill.shader = RadialGradient(x, ey, gr * 1.15f, ArtColor.withAlpha(tintE, 0.55f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawCircle(x, ey, gr * 1.15f, fill)
-            fill.shader = null
-            stroke.color = tintE
-            when (m) {
-                Mood.CLOSED -> { stroke.strokeWidth = 1.7f * s; c.drawPath(arc(x, ey, 2.2f, -0.4f, s), stroke) }
-                Mood.HAPPY -> { stroke.strokeWidth = 1.9f * s; c.drawPath(arc(x, ey, -4.2f, 1.6f, s), stroke) }
-                else -> {
-                    val open = max(0.12f, 1 - blink)
-                    var ew = 5.2f * s
-                    var eh = 8.4f * s * open
-                    if (m == Mood.WIDE || m == Mood.CURIOUS) { ew = 6.6f * s; eh = 10f * s * open }
-                    var top = ey - eh / 2
-                    if (m == Mood.CALM) top = ey - eh * 0.1f          // relaxed, half-lidded
-                    fill.color = tintE
-                    val rr = RectF(x - ew / 2, top, x + ew / 2, ey + eh / 2)
-                    c.drawRoundRect(rr, ew / 2, min(ew / 2, rr.height() / 2), fill)
-                    if (rr.height() > 4 * d) {
-                        // Tiny catch-light.
-                        fill.color = ArtColor.withAlpha(Color.WHITE, 0.85f)
-                        c.drawCircle(rr.left + ew * 0.32f, rr.top + rr.height() * 0.28f, 0.9f * s, fill)
-                    }
-                }
-            }
-        }
-        c.restore()
+    /** A quick glyph when a gesture skips or pauses, drifting in the swipe direction. */
+    private fun drawFlash(c: Canvas, isl: RectF) {
+        val k = ((flashUntil - t) / 0.7).toFloat().coerceIn(0f, 1f)
+        val dx = when (flashGlyph) { "»" -> dp(10f) * (1 - k); "«" -> -dp(10f) * (1 - k); else -> 0f }
+        val x = if (flashGlyph == "«") isl.left + dp(24f) + dx else if (flashGlyph == "»") isl.right - dp(24f) + dx else isl.left + dp(24f)
+        drawText(c, flashGlyph, x, eyeY0 + dp(5f), 14f, ArtColor.withAlpha(Color.WHITE, k), bold = true, center = true)
     }
 
-    /** The ^ / ‿ arc used for happy and closed eyes (same numbers as Notchling). */
-    private fun arc(x: Float, y: Float, bulge: Float, yOff: Float, s: Float): Path {
-        val p = Path()
-        val y0 = y + yOff * d
-        p.moveTo(x - 3.3f * s, y0)
-        p.cubicTo(x - 1.7f * s, y0 + bulge * s, x + 1.7f * s, y0 + bulge * s, x + 3.3f * s, y0)
-        return p
+    /** Small coloured dots while the camera (green), microphone (orange) or screen recording (red) is in use. */
+    private fun drawRecordingDots(c: Canvas, isl: RectF) {
+        if (!p.recordingDots) return
+        val demo = NotchHub.demoRecording
+        val colors = ArrayList<Int>(3)
+        if (NotchHub.cameraInUse || demo) colors.add(Color.rgb(0x34, 0xD3, 0x59))
+        if (NotchHub.micInUse || demo) colors.add(Color.rgb(0xFF, 0x9F, 0x0A))
+        if (NotchHub.screenRecorded || demo) colors.add(Color.rgb(0xFF, 0x45, 0x3A))
+        if (colors.isEmpty()) return
+        val compact = isl.height() < dp(52f)
+        val x = isl.right - if (compact) dp(9f) else dp(16f)
+        val y0 = if (compact) isl.centerY() else isl.top + dp(14f)
+        val gap = dp(6.5f)
+        val pulse = 0.75f + 0.25f * sin(t * 4).toFloat()
+        colors.forEachIndexed { i, col ->
+            val y = y0 + (i - (colors.size - 1) / 2f) * gap
+            fill.color = ArtColor.withAlpha(col, pulse)
+            c.drawCircle(x, y, dp(2.5f), fill)
+        }
     }
 
     // ---- Text helpers for wings ----
+
+    private val boldFace = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    private val regularFace = Typeface.create("sans-serif", Typeface.NORMAL)
+
+    /** Text follows the user's font size setting, capped so it still fits in the pill. */
+    private fun setFont(sizeSp: Float, bold: Boolean) {
+        val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, context.resources.displayMetrics)
+        text.textSize = min(sp, sizeSp * d * 1.3f)
+        text.typeface = if (bold) boldFace else regularFace
+    }
 
     fun drawText(c: Canvas, s: String, x: Float, baseline: Float, sizeSp: Float, color: Int, bold: Boolean = false, maxWidth: Float = 0f, center: Boolean = false) {
         setFont(sizeSp, bold)
@@ -650,16 +845,4 @@ class NotchModel(val context: Context, val tap: AudioTap, val beat: BeatEngine, 
         setFont(sizeSp, bold)
         return text.measureText(s)
     }
-
-    private val boldFace = Typeface.create("sans-serif-medium", Typeface.BOLD)
-    private val regularFace = Typeface.create("sans-serif", Typeface.NORMAL)
-
-    /** Text follows the user's font size setting, capped so it still fits in the pill. */
-    private fun setFont(sizeSp: Float, bold: Boolean) {
-        val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, context.resources.displayMetrics)
-        text.textSize = min(sp, sizeSp * d * 1.3f)
-        text.typeface = if (bold) boldFace else regularFace
-    }
-
-    fun now() = SystemClock.elapsedRealtime()
 }

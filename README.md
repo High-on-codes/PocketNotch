@@ -1,8 +1,9 @@
 <h1 align="center">PocketNotch</h1>
 
-<p align="center"><b>A living notch for Android.</b><br>
-A little black island at the top of your phone that vibes to your music, glances at your
-notifications and keeps an eye on your calls. It works with or without a camera cutout.</p>
+<p align="center"><b>A living Dynamic Island for Android.</b><br>
+A little black island at the top of your phone with two glowing eyes. It vibes to your music,
+glances at your notifications, keeps an eye on calls, charging and navigation, and has moods of its
+own. It works with or without a camera hole, and you can put it wherever you like.</p>
 
 <p align="center"><img src="docs/preview.svg" alt="PocketNotch: music, notification, call and player states" width="100%"></p>
 
@@ -15,17 +16,21 @@ notifications and keeps an eye on your calls. It works with or without a camera 
    (This happens for every app that doesn't come from the Play Store. It's normal.)
 3. If Google Play Protect pops up with *"Unsafe app blocked"* or *"App not scanned"*, tap
    **More details → Install anyway**. It does this because the app is new and not on the Play Store.
-4. Open **PocketNotch**, allow **Display over other apps**, and tap **Start the notch**.
-5. Try **✨ Show Off Demo** to see everything without playing anything.
+4. Open **PocketNotch**. On the **Home** tab, fix the items in the permission checklist (at least
+   **Display over other apps**), then flip the switch to turn the island on.
+5. Open the **Demo** tab and tap **✨ Show Off Demo** to see everything without playing anything.
 
 ### The permissions, in plain words
 
 | Permission | Why | Needed? |
 | --- | --- | --- |
-| **Display over other apps** | To draw the notch at the top of your screen, over other apps. | Yes |
-| **Notification access** | To see what's playing (song, artist, cover), control it, glance at new notifications, and show a timer during calls. | Recommended |
+| **Display over other apps** | To draw the island at the top of your screen, over other apps. | Yes |
+| **Notification access** | Song, artist, cover and controls; notification glances; the call timer; Google Maps / Waze directions. | Recommended |
 | **Microphone** | Android files its audio visualizer under "microphone". PocketNotch uses it to read the beat of what your phone is *playing*. It never opens the mic and never records anything. | Optional |
 | **Notifications** (Android 13+) | For the small "PocketNotch is running" notification Android requires. | Optional |
+| **Unrestricted battery** | So the phone doesn't close the island in the background. | Recommended |
+
+The app's **Home** tab shows a permission checklist with a button that fixes each item.
 
 > **"Restricted setting" / the Notification access switch is greyed out?** Android 13+ does this
 > for apps installed from outside the Play Store. Open **Settings → Apps → PocketNotch**, tap the
@@ -34,47 +39,83 @@ notifications and keeps an eye on your calls. It works with or without a camera 
 
 PocketNotch has **no internet permission**, so nothing you play, receive or hear can leave your phone.
 
+## The app
+
+Opening PocketNotch gives you a companion app for everything about the island:
+
+- **Home:** a live preview, the on/off switch, and a permission health checklist.
+- **Features:** a switch and a short description for every feature, including the sleep-schedule hours.
+- **Per-app reactions:** pick any app, then choose how the eyes react to its notifications and in what
+  colour. The defaults are WhatsApp happy, Gmail squint, Instagram heart eyes and Spotify starry.
+- **Look:**
+  - shape: **Dynamic Island** (floating capsule) or **Classic notch** (hangs from the edge)
+  - eye style: capsule, round or slim
+  - glow on/off and intensity
+  - size
+  - **position:** drag the island in the preview, or use the sliders (left/right up to a quarter of
+    the screen, up/down within the top strip), and **snap to camera** to center it on the punch-hole
+- **Demo:** the Show Off Demo, plus a button for each reaction (notification, call, charging, shake,
+  drop, navigation, recording dots, sleep, yawn, music).
+- **About:** the version, links and the privacy note.
+
 ## What it does
 
-- **Fits your phone.** If you have a punch-hole or notch camera, the pill wraps around it with an eye on
-  each side. If you don't, it sits at the top center.
-- **Music.** When something plays (Spotify, YouTube, YouTube Music, SoundCloud, podcasts, anything with
-  media controls), it grows wings with a note and a live equalizer, and the pill glows in a colour taken
-  from the album art.
+- **Fits your phone.** By default the island centers on your punch-hole camera so the camera sits
+  *inside* it, with an eye on each side, like on an iPhone. Without a camera hole it floats at the top
+  center. You can move it either way.
+- **Music.** Whenever something plays (Spotify, YouTube, YouTube Music, SoundCloud, podcasts, anything
+  with media controls), the island grows wings with a note and a live equalizer, and glows in a colour
+  taken from the album art.
 - **Grooves to the real beat.**
   - It finds bass onsets and the tempo.
   - The eyes nod, squish and sway on every beat, mostly closed in a happy `^ ^`.
   - Notes and a shockwave ring pop out on strong beats.
-  - On a **drop** (quiet, then loud within ~3 s) the eyes go wide, the notch bounces and shakes, notes
-    and confetti burst out, and the glow cycles through the rainbow for ~6 s of hype.
-- **New track.** It shows the cover, title and artist for a few seconds.
-- **The player.** Tap the notch to open the player:
-  - album art, title and artist, with the source app and live BPM
-  - a **seekable** progress bar
+  - On a **drop** the eyes go wide, the island bounces and shakes, and notes and confetti burst out,
+    followed by ~6 s of rainbow hype. There's an optional tiny vibration on drops or on every beat
+    (off by default).
+- **The player.** Tap to open it:
+  - cover art, title and artist, with the source app and live BPM
+  - a seekable progress bar
   - previous / play-pause / next and a volume slider
-  - tap the cover to play or pause; tap outside the player to close it
-- **Notifications.** When a notification arrives, the eyes go wide, then curious, and glance at the
-  app's icon popping out of the notch, which glows in the icon's colour. This stays quiet during
-  **Do Not Disturb** and for silent notifications.
-- **Calls.** During a phone call there's a green call wing with a live timer, and the handset wiggles
-  while it rings. Tap it to jump back to the call, or long-press for the music player.
-- **Polite.**
-  - It hides for fullscreen videos and games, and in landscape.
-  - It falls asleep after two quiet minutes.
-  - It slows its animation right down when nothing is happening, and stops completely when the screen
-    is off.
-- Every feature has its own switch in the app.
+- **Gestures.** Swipe the island left or right for the previous or next song, and **double-tap** to
+  play or pause, without opening the player. Long-press opens the player any time.
+- **Notifications.** The eyes react with a quick surprise, then the app's own **per-app reaction**
+  (happy, heart eyes, squint, starry, and so on) while its icon pops out of the island. It stays quiet
+  during Do Not Disturb and for silent notifications.
+- **Calls.** A green call wing with a live timer, and the handset wiggles while it rings. Tap it to go
+  back to the call.
+- **Navigation.** While Google Maps or Waze is navigating, the island shows the next turn arrow and the
+  distance. Tap it to open the map.
+- **Charging.** Plug in and the eyes turn into sparkles while a battery fills up to your level. At 20%
+  or less (not charging) the eyes droop and look tired.
+- **Recording dots.** A soft dot appears while the camera (green) or microphone (orange) is in use, and
+  while the screen is being recorded (red, Android 15+).
+- **Personality.**
+  - Shake the phone and the eyes go dizzy with spirals.
+  - After a long hype session it stays excited for a while.
+  - After a long silence it gets bored and looks around.
+  - It naps when idle, and follows a **sleep schedule** (23:00 to 07:00 by default): it dozes at night
+    with floating *z*'s, wakes when you pick the phone up, and yawns in the morning.
+- **Polite.** It hides for fullscreen videos and games and in landscape, slows its animation right down
+  when nothing is happening, and stops completely when the screen is off.
 
 ## Good to know
 
 - **Beat detection on some phones.** Some manufacturers (some Xiaomi, Huawei and Samsung models) block
   apps from reading the audio output. On those phones the eyes dance to a simulated 120 BPM beat
-  instead, and everything else works normally.
-- **Status bar.** Android draws its status bar *above* every app overlay, so your clock and icons can
-  sit on top of the notch's edges. Taps on the very top strip go to the status bar; tap the lower part
-  of the notch instead.
-- **Battery savers.** Some phones kill background apps aggressively. If the notch disappears, set
-  PocketNotch's battery usage to **Unrestricted** in Settings → Apps → PocketNotch → Battery.
+  instead, and everything else works.
+- **Status bar.** Android draws its status bar *above* every app overlay. The island sits mostly below
+  it, but the clock and icons can overlap its top edge, and taps on the very top strip go to the status
+  bar.
+- **What the recording dots can see.** Android doesn't let normal apps watch other apps' permission use
+  directly, so PocketNotch uses the public signals:
+  - **camera:** any app opening a camera, Android 8+
+  - **microphone:** active recordings from any app, Android 10+
+  - **screen recording:** only when the recording includes the island itself, Android 15+
+- **Navigation** reads Google Maps' / Waze's ongoing notification. If an update changes that
+  notification, the wing may show less, or hide itself.
+- **Battery savers.** Some phones kill background apps aggressively. Use the "Run reliably" item on the
+  Home tab, or set PocketNotch's battery usage to **Unrestricted**.
 
 ## Build from source
 
@@ -100,13 +141,17 @@ different key won't install over it, so set up the key before you ship updates t
 
 | Piece | File | Notes |
 | --- | --- | --- |
-| Notch brain | `overlay/NotchModel.kt` | Springs for size, eyes, tilt and bounce; picks a wing; draws everything on a `Canvas` |
-| Wings (features) | `overlay/wings/*.kt` | One class per feature: `MusicWing`, `TrackWing`, `NotifWing`, `CallWing`, `PlayerWing`, `FaceWing`, `SleepWing`. To add a feature, subclass `Wing` and register it in `NotchModel.wings` |
-| Windows | `overlay/NotchService.kt` | Two `TYPE_APPLICATION_OVERLAY` windows: a small touchable one sized to the pill, and a click-through one at 80% opacity for glow and particles (Android 12+ only passes touches through overlays at or below that opacity) |
-| Media | `media/MediaMonitor.kt` | `MediaSessionManager.getActiveSessions`: title, artist, art, position and controls. It prefers the session that's actually playing |
-| Notifications and calls | `media/NotchListenerService.kt` | A `NotificationListenerService`. Calls are detected from the dialer's ongoing `CATEGORY_CALL` notification, so no phone permission is needed |
+| Island brain | `overlay/NotchModel.kt` | Springs for size, eyes, tilt and bounce; picks a wing; moods, sleep schedule, gestures and triggers; draws everything on a `Canvas` |
+| Eyes | `overlay/EyeRenderer.kt` | Every expression (happy, wide, curious, squint, heart, star, dizzy, tired, bored, yawn, excited...) in three eye styles |
+| Wings (features) | `overlay/wings/*.kt` | One class per feature: `MusicWing`, `TrackWing`, `NotifWing`, `CallWing`, `NavWing`, `ChargingWing`, `PlayerWing`, `FaceWing`, `SleepWing`. To add a feature, subclass `Wing` and register it in `NotchModel.wings` |
+| Windows | `overlay/NotchService.kt` | Two `TYPE_APPLICATION_OVERLAY` windows: a small touchable one sized to the island, and a click-through one at 80% opacity for glow and particles (Android 12+ only passes touches through overlays at or below that opacity) |
+| Media | `media/MediaMonitor.kt` | `MediaSessionManager.getActiveSessions`: title, artist, art, position and controls |
+| Notifications, calls, navigation | `media/NotchListenerService.kt` | A `NotificationListenerService`. Calls come from the dialer's ongoing `CATEGORY_CALL` notification and directions from Maps' / Waze's navigation notification, so no phone or location permission is needed |
+| System monitors | `features/Monitors.kt` | Battery (`ACTION_BATTERY_CHANGED`), camera (`CameraManager` availability), microphone (`AudioRecordingCallback`), screen recording (`addScreenRecordingCallback`, API 35), shake (accelerometer, screen on only), haptics |
 | Audio | `audio/AudioTap.kt` | `Visualizer` on the output mix (session 0): RMS, a <140 Hz bass level and 24 log-spaced FFT bands, with automatic gain |
 | Groove | `engine/BeatEngine.kt` | Ported from WinNotch and Notchling. **Beat:** `bass > bassAvg·1.3 + 0.04` with a min gap of `max(0.24 s, period·0.55)`; tempo is the median interval. **Drop:** `energy > 0.3` and `> 2×` the quietest of the last 3 s, after 6 s of listening, at most one per 10 s |
+| Settings | `prefs/SettingsStore.kt` | DataStore, mirrored into an in-memory snapshot the overlay reads every frame, so changes in the app apply instantly |
+| Companion app | `ui/*.kt` | Jetpack Compose. The live preview (`overlay/NotchPreviewView.kt`) runs the real island model inside the app |
 
 ## Sister projects
 

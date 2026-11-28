@@ -7,7 +7,10 @@ import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import io.github.highoncodes.pocketnotch.prefs.SettingsStore
 import kotlin.math.hypot
+
+private const val DOUBLE_TAP_MS = 260L
 
 /**
  * The touchable window: just big enough for the pill. Draws the pill, its content and the eyes.
@@ -21,6 +24,9 @@ class IslandView(context: Context, private val model: NotchModel) : View(context
     private var wingGesture = false
     private var longPressed = false
     private var down = false
+    private var pendingTapAt = 0L
+    private var pendingX = 0f
+    private var pendingY = 0f
 
     /** Screen x of this view's left edge. */
     private val originX get() = model.cx - width / 2f
@@ -32,8 +38,13 @@ class IslandView(context: Context, private val model: NotchModel) : View(context
         canvas.restore()
     }
 
-    /** Called every frame by the service to detect long presses without timers. */
+    /** Called every frame by the service: long presses and delayed single taps, without timers. */
     fun checkLongPress() {
+        // A single tap waits a moment in case it becomes a double-tap (play/pause).
+        if (pendingTapAt != 0L && SystemClock.uptimeMillis() - pendingTapAt > DOUBLE_TAP_MS) {
+            pendingTapAt = 0L
+            model.onTap(pendingX, pendingY)
+        }
         if (!down || wingGesture || longPressed) return
         if (SystemClock.uptimeMillis() - downAt > 450) {
             longPressed = true
@@ -63,10 +74,25 @@ class IslandView(context: Context, private val model: NotchModel) : View(context
             MotionEvent.ACTION_MOVE -> if (wingGesture) model.wing.onMove(model, x, y)
             MotionEvent.ACTION_UP -> {
                 down = false
+                val dp = resources.displayMetrics.density
+                val dx = x - downX
+                val dy = y - downY
+                val gestures = SettingsStore.prefs.gestures && !model.expanded && model.nowPlaying != null
                 if (wingGesture) model.wing.onUp(model, x, y)
-                else if (!longPressed && hypot(x - downX, y - downY) < 24 * resources.displayMetrics.density) {
+                else if (!longPressed && gestures && kotlin.math.abs(dx) > 36 * dp && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) {
+                    // Swipe left = previous track, swipe right = next track.
+                    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    pendingTapAt = 0L
+                    model.onGesture(if (dx > 0) "next" else "previous")
+                } else if (!longPressed && hypot(dx, dy) < 24 * dp) {
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    model.onTap(x, y)
+                    if (!gestures) model.onTap(x, y)
+                    else if (pendingTapAt != 0L && SystemClock.uptimeMillis() - pendingTapAt <= DOUBLE_TAP_MS) {
+                        pendingTapAt = 0L
+                        model.onGesture("playpause")
+                    } else {
+                        pendingTapAt = SystemClock.uptimeMillis(); pendingX = x; pendingY = y
+                    }
                 }
                 wingGesture = false
             }

@@ -14,14 +14,18 @@ import android.os.Looper
 import android.os.SystemClock
 import io.github.highoncodes.pocketnotch.CallInfo
 import io.github.highoncodes.pocketnotch.NotchHub
+import io.github.highoncodes.pocketnotch.NavInfo
 import io.github.highoncodes.pocketnotch.NotifEvent
+import io.github.highoncodes.pocketnotch.Trigger
+import io.github.highoncodes.pocketnotch.prefs.ReactionMood
+import io.github.highoncodes.pocketnotch.prefs.SettingsStore
 import io.github.highoncodes.pocketnotch.NowPlaying
 import io.github.highoncodes.pocketnotch.engine.ArtColor
 import io.github.highoncodes.pocketnotch.overlay.NotchModel
 
 /**
- * "Show Off Demo": a fake 124 BPM track with a build-up and a drop, a fake notification and a
- * fake phone call, so the notch can be shown off with nothing playing. About 36 seconds.
+ * "Show Off Demo": a fake 124 BPM track with a build-up and a drop, a fake notification, a fake
+ * phone call, charging and a shake, so the notch can be shown off with nothing playing. About 42 seconds.
  */
 class DemoMode(private val context: Context, private val model: NotchModel) {
     private val main = Handler(Looper.getMainLooper())
@@ -48,21 +52,49 @@ class DemoMode(private val context: Context, private val model: NotchModel) {
         model.beat.resetListening()
         NotchHub.publishDemoTrack(np)
 
-        // Timeline (s): 0 track card · 8 build-up, drop at 11 · 17 notification · 21 call rings, 23 answered · 29 call ends · 30 player · 36 end.
+        // Timeline (s): 0 track · 8 build-up, drop at 11 · 16 notification · 20 call rings, 22 answered · 27 ends ·
+        // 28 charging · 33 shake · 36 player · 42 end.
         at(8.0) { model.beat.simulateDrop(3.0) }
-        at(17.0) {
-            val icon = bubbleIcon()
-            NotchHub.publishNotification(NotifEvent(context.packageName, "Messages", icon, ArtColor.glowColor(icon) ?: Color.CYAN, "Hey! 👋"))
+        at(16.0) { fakeNotification() }
+        at(20.0) { fakeCall(ringSeconds = 2.0, talkSeconds = 5.0) }
+        at(28.0) { NotchHub.trigger(Trigger.CHARGING) }
+        at(33.0) { NotchHub.trigger(Trigger.SHAKE) }
+        at(36.0) { model.forcePlayerUntil = model.t + 6 }
+        at(42.0) { stop() }
+    }
+
+    /** One reaction at a time, from the companion app's Demo tab. */
+    fun single(what: String) {
+        when (what) {
+            "notification" -> fakeNotification()
+            "call" -> fakeCall(ringSeconds = 2.0, talkSeconds = 6.0)
+            "navigation" -> {
+                NotchHub.demoNav = NavInfo("demo", "250 m", "Turn right onto Main St", null, null)
+                main.postDelayed({ NotchHub.demoNav = null }, 8000)
+            }
+            "music" -> start()
+            else -> runCatching { Trigger.valueOf(what.uppercase()) }.getOrNull()?.let { NotchHub.trigger(it) }
         }
-        at(21.0) { NotchHub.publishDemoCall(CallInfo("demo", null, true, null, "Demo call")) }
-        at(23.0) { NotchHub.publishDemoCall(CallInfo("demo", System.currentTimeMillis(), false, null, "Demo call")) }
-        at(29.0) { NotchHub.publishDemoCall(null) }
-        at(30.0) { model.forcePlayerUntil = model.t + 6 }
-        at(36.0) { stop() }
+    }
+
+    private fun fakeNotification() {
+        val icon = bubbleIcon()
+        val reaction = SettingsStore.prefs.reactions["com.whatsapp"]
+        NotchHub.publishNotification(
+            NotifEvent("com.whatsapp", "Messages", icon, reaction?.tint ?: (ArtColor.glowColor(icon) ?: Color.CYAN), "Hey! 👋",
+                reaction?.mood ?: ReactionMood.HAPPY)
+        )
+    }
+
+    private fun fakeCall(ringSeconds: Double, talkSeconds: Double) {
+        NotchHub.publishDemoCall(CallInfo("demo", null, true, null, "Demo call"))
+        main.postDelayed({ NotchHub.publishDemoCall(CallInfo("demo", System.currentTimeMillis(), false, null, "Demo call")) }, (ringSeconds * 1000).toLong())
+        main.postDelayed({ NotchHub.publishDemoCall(null) }, ((ringSeconds + talkSeconds) * 1000).toLong())
     }
 
     fun stop() {
         main.removeCallbacksAndMessages(null)
+        NotchHub.demoNav = null
         if (!running) return
         running = false
         model.beat.simulatedBpm = null
