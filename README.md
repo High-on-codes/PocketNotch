@@ -7,6 +7,18 @@ own. It works with or without a camera hole, and you can put it wherever you lik
 
 <p align="center"><img src="docs/preview.svg" alt="PocketNotch: music, notification, call and player states" width="100%"></p>
 
+<details>
+<summary><b>Real screenshots</b> (Android 17 emulator, Pixel 8)</summary>
+
+The Show Off Demo, frame by frame: track card, music wings, the drop, a notification glance, an incoming call and the call timer.
+
+<img src="docs/emulator-demo.png" alt="PocketNotch running the demo on an Android emulator" width="100%">
+
+The companion app: Look (before and after dragging the island), Features and About.
+
+<img src="docs/emulator-app.png" alt="PocketNotch companion app screens" width="100%">
+</details>
+
 ## 📲 Install
 
 1. **[Download PocketNotch.apk](https://github.com/High-on-codes/PocketNotch/releases/latest/download/PocketNotch.apk)** on your phone.
