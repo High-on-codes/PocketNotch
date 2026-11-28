@@ -14,7 +14,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.IBinder
@@ -286,10 +285,7 @@ class NotchService : Service() {
 
     private fun onInsets(insets: WindowInsets) {
         val dm = resources.displayMetrics
-        var cut: Rect? = null
-        if (Build.VERSION.SDK_INT >= 28) {
-            cut = insets.displayCutout?.boundingRects?.firstOrNull { it.top <= 0 + 4 && it.height() < dm.heightPixels / 4 }
-        }
+        val cut = Cutout.topHole(insets, dm.heightPixels)
         val statusBar: Int
         if (Build.VERSION.SDK_INT >= 30) {
             statusBar = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
@@ -330,23 +326,35 @@ class NotchService : Service() {
         fx?.invalidate()
     }
 
-    /** Keep the touchable window just around the pill: grow at once, shrink once the pill has settled. */
+    /**
+     * Keep the touchable window just around the pill. Its size follows only the wing's target size
+     * (with room for beat pulses and bounces), never the per-beat wobble: resizing a window shows the
+     * old frame for a moment, so it should happen only when the island changes state. Grow at once;
+     * shrink once the pill has reached its new size.
+     */
     private fun layoutIsland() {
         val v = island ?: return
         val lp = islandLp ?: return
-        val want = model.windowRect()
-        val touchable = want != null
-        var w = want?.width()?.toInt() ?: lp.width
-        var h = want?.height()?.toInt() ?: lp.height
+        val touchable = model.windowRect() != null
         val target = model.wing.size(model)
-        val settled = abs(model.w.value - target[0]) < model.dp(2f) && abs(model.h.value - target[1]) < model.dp(2f)
-        if (!settled) { w = max(w, lp.width); h = max(h, lp.height) }
+        val wantW = (target[0] + model.dp(40f)).toInt()
+        // The status bar sits above every overlay and takes the touches there, so always reach a
+        // comfortable strip below it: tap or swipe just under the island on any phone.
+        val wantH = max(model.top + target[1] + model.dp(20f), model.statusBar + model.dp(24f)).toInt()
+        var w = lp.width
+        var h = lp.height
+        if (wantW > w || wantH > h) {
+            w = max(w, wantW); h = max(h, wantH)
+        } else if (abs(model.w.value - target[0]) < model.dp(12f) && abs(model.h.value - target[1]) < model.dp(8f)) {
+            w = wantW; h = wantH
+        }
         val x = (model.cx - model.screenW / 2).toInt()
         var flags = lp.flags
         flags = if (touchable) flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        if (abs(w - lp.width) > 1 || abs(h - lp.height) > 1 || x != lp.x || flags != lp.flags) {
+        if (w != lp.width || h != lp.height || x != lp.x || flags != lp.flags) {
             lp.width = w; lp.height = h; lp.x = x; lp.flags = flags
             try { wm.updateViewLayout(v, lp) } catch (_: Throwable) {}
         }
     }
+
 }

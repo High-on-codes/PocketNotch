@@ -73,7 +73,7 @@ Opening PocketNotch gives you a companion app for everything about the island:
   - On a **drop** the eyes go wide, the island bounces and shakes, and notes and confetti burst out,
     followed by ~6 s of rainbow hype. There's an optional tiny vibration on drops or on every beat
     (off by default).
-- **The player.** Tap to open it:
+- **The player.** Tap the island (or just below it) to open it:
   - cover art, title and artist, with the source app and live BPM
   - a seekable progress bar
   - previous / play-pause / next and a volume slider
@@ -104,9 +104,10 @@ Opening PocketNotch gives you a companion app for everything about the island:
 - **Beat detection on some phones.** Some manufacturers (some Xiaomi, Huawei and Samsung models) block
   apps from reading the audio output. On those phones the eyes dance to a simulated 120 BPM beat
   instead, and everything else works.
-- **Status bar.** Android draws its status bar *above* every app overlay. The island sits mostly below
-  it, but the clock and icons can overlap its top edge, and taps on the very top strip go to the status
-  bar.
+- **Status bar.** Android draws its status bar *above* every app overlay and takes the touches in that
+  strip. On phones whose status bar is as tall as the island, **tap or swipe just below the island**:
+  PocketNotch keeps a touch area about 24dp under the status bar for exactly that. The clock and
+  icons can also sit over the island's edges.
 - **What the recording dots can see.** Android doesn't let normal apps watch other apps' permission use
   directly, so PocketNotch uses the public signals:
   - **camera:** any app opening a camera, Android 8+

@@ -159,7 +159,7 @@ class NotifWing : Wing("notification") {
             c.save()
             val clip = Path().apply { addRoundRect(r, size * 0.3f, size * 0.3f, Path.Direction.CW) }
             c.clipPath(clip)
-            c.drawBitmap(icon, null, r, m.fill)
+            c.drawBitmap(icon, null, r, m.bitmapPaint)
             c.restore()
         } else {
             m.fill.color = e.tint
@@ -207,7 +207,7 @@ internal object Art {
             val s = max(r.width() / bmp.width, r.height() / bmp.height)
             val w = bmp.width * s
             val h = bmp.height * s
-            c.drawBitmap(bmp, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), m.fill)
+            c.drawBitmap(bmp, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), m.bitmapPaint)
         } else {
             m.fill.shader = android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
                 ArtColor.mix(tint, Color.BLACK, 0.2f), ArtColor.mix(tint, Color.BLACK, 0.75f), android.graphics.Shader.TileMode.CLAMP)

@@ -95,8 +95,14 @@ fun HomeScreen(refresh: Int, activity: MainActivity) {
     val ctx = LocalContext.current
     val prefs by SettingsStore.current.collectAsState()
     var running by remember { mutableStateOf(NotchService.running) }
-    LaunchedEffect(refresh) { running = NotchService.running }
-    LaunchedEffect(running) { delay(600); running = NotchService.running }
+    // Follow the real service state, but give a just-tapped switch a moment to take effect.
+    var holdUntil by remember { mutableStateOf(0L) }
+    LaunchedEffect(refresh) {
+        while (true) {
+            if (System.currentTimeMillis() > holdUntil) running = NotchService.running
+            delay(400)
+        }
+    }
 
     Screen("PocketNotch", "A living notch for your phone.") {
         Preview()
@@ -113,6 +119,7 @@ fun HomeScreen(refresh: Int, activity: MainActivity) {
                 Switch(
                     checked = running,
                     onCheckedChange = { on ->
+                        holdUntil = System.currentTimeMillis() + 2500
                         if (on) {
                             if (!Perms.overlay(ctx)) {
                                 Toast.makeText(ctx, "Allow \"Display over other apps\" first.", Toast.LENGTH_LONG).show()
@@ -175,8 +182,8 @@ fun HomeScreen(refresh: Int, activity: MainActivity) {
         SectionTitle("Tips")
         NotchCard {
             Column(Modifier.padding(16.dp)) {
-                Tip("Tap the notch", "opens the music player. Tap outside to close it.")
-                Tip("Swipe it left / right", "for the previous / next song. Double-tap to play or pause.")
+                Tip("Tap the island", "(or just below it) to open the music player. Tap outside to close it.")
+                Tip("Swipe left / right", "on or just below it for the previous / next song. Double-tap to play or pause.")
                 Tip("Long-press", "opens the player any time, even during a call.")
                 Tip("Look tab", "lets you drag the island to where you like it.")
             }

@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -68,7 +67,8 @@ class NotchModel(
 
     // ---- Geometry ----
     var screenW = context.resources.displayMetrics.widthPixels.toFloat()
-    private var statusBar = dp(28f)
+    /** Status bar height. Android draws the status bar above every app overlay and takes touches there. */
+    var statusBar = dp(28f); private set
     private var cutout: RectF? = null
     var cx = screenW / 2; private set
     var top = dp(8f); private set            // the pill's top edge (0 for the classic notch)
@@ -82,10 +82,10 @@ class NotchModel(
     val island get() = p.style == IslandStyle.ISLAND
     private var geomKey = ""
 
-    fun setGeometry(screenWidth: Int, statusBarPx: Int, cut: Rect?) {
+    fun setGeometry(screenWidth: Int, statusBarPx: Int, cut: RectF?) {
         screenW = screenWidth.toFloat()
         statusBar = statusBarPx.toFloat()
-        cutout = cut?.let { RectF(it) }
+        cutout = cut
         geomKey = ""
     }
 
@@ -96,7 +96,7 @@ class NotchModel(
         if (key == geomKey) return
         geomKey = key
         val c = cutout
-        val centered = c != null && c.top <= dp(6f) && abs(c.centerX() - screenW / 2) < screenW * 0.3f && c.width() < screenW * 0.4f
+        val centered = c != null && c.top < dp(40f) && abs(c.centerX() - screenW / 2) < screenW * 0.3f && c.width() < screenW * 0.4f
         val offX = s.offsetX.coerceIn(-1f, 1f) * screenW / 4      // up to a quarter of the screen
         val offY = s.offsetY.coerceIn(0f, 1f) * dp(80f)
         if (c != null && centered && s.snapToCamera) {
@@ -668,6 +668,8 @@ class NotchModel(
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    /** Images (album art, app icons, map arrows) always draw fully opaque. */
+    val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
 

@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
@@ -34,7 +33,7 @@ class NotchPreviewView(context: Context, private val draggable: Boolean = false)
     private var running = false
     private val bg = Paint()
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var cutout: Rect? = null
+    private var cutout: RectF? = null
     private var dragStartX = 0f
     private var dragStartY = 0f
     private var startOffX = 0f
@@ -78,11 +77,7 @@ class NotchPreviewView(context: Context, private val draggable: Boolean = false)
         super.onSizeChanged(w, h, oldw, oldh)
         // Mirror this phone's real camera cutout, shifted into the preview's width.
         val screenW = resources.displayMetrics.widthPixels
-        var cut: Rect? = null
-        if (Build.VERSION.SDK_INT >= 28) {
-            cut = rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull { it.top <= 4 && it.height() < resources.displayMetrics.heightPixels / 4 }
-                ?.let { Rect(it).apply { offset(-(screenW - w) / 2, 0) } }
-        }
+        val cut = Cutout.topHole(rootWindowInsets, resources.displayMetrics.heightPixels)?.apply { offset(-(screenW - w) / 2f, 0f) }
         cutout = cut
         model.setGeometry(w, (28 * resources.displayMetrics.density).toInt(), cut)
         bg.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Color.rgb(0x1D, 0x24, 0x40), Color.rgb(0x3A, 0x20, 0x50), Shader.TileMode.CLAMP)
@@ -103,7 +98,7 @@ class NotchPreviewView(context: Context, private val draggable: Boolean = false)
         // The camera hole, if this phone has one.
         cutout?.let {
             ink.color = Color.BLACK
-            canvas.drawCircle(it.exactCenterX(), it.exactCenterY(), it.width() / 2f, ink)
+            canvas.drawCircle(it.centerX(), it.centerY(), it.width() / 2f, ink)
         }
         model.drawFx(canvas)
         model.drawIsland(canvas)

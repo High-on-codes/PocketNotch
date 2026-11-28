@@ -87,7 +87,7 @@ class NavWing : Wing("navigation") {
         if (arrow != null && !arrow.isRecycled) {
             c.save()
             c.clipPath(Path().apply { addRoundRect(r, size * 0.25f, size * 0.25f, Path.Direction.CW) })
-            c.drawBitmap(arrow, null, r, m.fill)
+            c.drawBitmap(arrow, null, r, m.bitmapPaint)
             c.restore()
         } else {
             // A simple "turn" arrow when Maps gives no picture.
