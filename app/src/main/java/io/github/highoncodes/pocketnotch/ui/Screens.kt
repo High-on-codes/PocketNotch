@@ -171,7 +171,7 @@ fun HomeScreen(refresh: Int, activity: MainActivity) {
                 Divider()
                 Health(
                     "Run reliably", Perms.battery(ctx), required = false,
-                    "Exempts PocketNotch from battery optimisation so the phone doesn't close it.", "Fix",
+                    "So the phone doesn't close the island: in App info, open Battery and choose \"Unrestricted\".", "Open",
                 ) { Perms.fixBattery(ctx) }
             }
         }
@@ -480,6 +480,8 @@ fun AboutScreen() {
         SectionTitle("Open source")
         NotchCard {
             Column {
+                Link(ctx, "Privacy policy", "Nothing is collected or sent anywhere", "https://github.com/High-on-codes/PocketNotch/blob/main/PRIVACY.md")
+                Divider()
                 Link(ctx, "Source code on GitHub", "github.com/High-on-codes/PocketNotch", "https://github.com/High-on-codes/PocketNotch")
                 Divider()
                 Link(ctx, "WinNotch", "The same idea for Windows", "https://github.com/High-on-codes/WinNotch")

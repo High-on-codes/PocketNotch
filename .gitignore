@@ -17,3 +17,6 @@ keystore.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Play bundles (built locally, uploaded to the Play Console)
+release/

@@ -1,7 +1,6 @@
 package io.github.highoncodes.pocketnotch.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -127,10 +126,10 @@ object Perms {
     fun fixNotifAccess(c: Context) = c.startActivity(Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     fun appInfo(c: Context) = c.startActivity(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
 
-    @SuppressLint("BatteryLife")
+    /** Opens the app's own settings, where Battery → "Unrestricted" keeps the island alive (no special permission needed). */
     fun fixBattery(c: Context) {
         try {
-            c.startActivity(Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}")))
+            c.startActivity(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
         } catch (_: Throwable) {
             c.startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
